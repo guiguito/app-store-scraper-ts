@@ -79,7 +79,8 @@ export interface Review {
   id: string;
   userName: string;
   userUrl: string;
-  version: string;
+  /** App version reviewed. Missing when Apple's RSS feed came back empty and the reviews came from the fallback. */
+  version?: string;
   score: number;
   title: string;
   text: string;

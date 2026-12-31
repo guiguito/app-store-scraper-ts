@@ -389,7 +389,9 @@ Parameters
 - `requestOptions` (object): HTTP overrides.
 
 Returns
-- `Review[]` with fields listed in Types below.
+- `Review[]` with fields listed in Types below, 50 per page.
+
+Empty feeds: Apple's RSS feed often answers with no reviews for apps that have plenty (about 4 requests in 5 when checked on December 31, 2026), and its CDN then caches that answer. When the feed is empty, `reviews()` makes one more request, to the endpoint behind iTunes' own review list. It returns the same reviews in the same order, except that `version` is missing. If that request fails too, `reviews()` throws instead of returning `[]`.
 
 Errors
 - `ValidationError` on missing id/appId.
@@ -556,7 +558,7 @@ interface Review {
   id: string;                        // review id
   userName: string;                  // author name
   userUrl: string;                   // author profile URL
-  version: string;                   // app version reviewed
+  version?: string;                  // app version reviewed; missing when RSS was empty (see reviews())
   score: number;                     // 1..5
   title: string;                     // review title
   text: string;                      // review body
