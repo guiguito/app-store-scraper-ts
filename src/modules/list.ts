@@ -3,7 +3,7 @@ import { defaultClient } from '../http/client';
 import type { RequestOptions } from '../http/client';
 import type { App, AppLite } from '../types';
 import { ensureArray, lookup, storeId } from '../common';
-import type { AppleJson } from '../common';
+import type { AppleJson, CatalogOptions } from '../common';
 import { category as CATEGORIES, collection as COLLECTIONS } from '../constants';
 import { withCountryRequestOptions } from '../utils/request-options';
 
@@ -107,7 +107,7 @@ function ranksAfterRss(rssIds: string[], pageIds: string[]): string[] {
   return rssIds.length > 0 && matched === rssIds.length ? pageIds.slice(last + 1) : [];
 }
 
-export interface ListOptions {
+export interface ListOptions extends CatalogOptions {
   collection?: (typeof COLLECTIONS)[keyof typeof COLLECTIONS];
   category?: (typeof CATEGORIES)[keyof typeof CATEGORIES];
   country?: string;
@@ -119,8 +119,6 @@ export interface ListOptions {
    */
   num?: number;
   fullDetail?: boolean;
-  /** Also fetch each app's App Store subtitle into `subtitle`: one extra request per 99 apps, skipped if it fails. Only with `fullDetail: true`. Default false. */
-  subtitle?: boolean;
   requestOptions?: RequestOptions;
   throttle?: number;
 }
@@ -150,7 +148,7 @@ export async function list(opts: ListOptions = {}): Promise<AppLite[] | App[]> {
   const ids: string[] = apps.map((a: AppleJson) => a.id?.attributes?.['im:id']).filter(Boolean);
   const moreIds = ranksAfterRss(ids, pageIds).slice(0, num - ids.length);
   if (opts.fullDetail) {
-    return lookup([...ids, ...moreIds], 'id', country, opts.lang, requestOptions, opts.subtitle);
+    return lookup([...ids, ...moreIds], 'id', country, opts.lang, requestOptions, opts);
   }
   const lite = apps.map(cleanApp);
   if (!moreIds.length) return lite;

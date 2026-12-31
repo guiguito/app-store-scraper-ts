@@ -10,6 +10,7 @@ Reference: API/field parity with the original library where possible: https://gi
 - HTTP and HTTPS proxy support via env vars or runtime configuration, plus TLS opt-out hooks.
 - Memoized facade to cache results in memory.
 - Optional real App Store subtitles (`subtitle: true`), which Apple's lookup API doesn't return.
+- Optional up-to-date screenshots (`largestScreenshots: true`), for apps where lookup returns an outdated set.
 - In-app purchases with numeric prices, currency and subscription periods (`inAppPurchases()`).
 - Cancellable calls via a standard `AbortSignal` (`requestOptions.signal`).
 - Top charts to rank 200 for iPhone top free and top paid (`list({ num: 200 })`), past the RSS feed's cap of 100.
@@ -132,6 +133,7 @@ Common options (where supported)
 - `requestOptions` (`RequestOptions`): per-call HTTP overrides `{ method, headers, body, timeoutMs, proxy, rejectUnauthorized, signal }`. Your headers override the ones the library sets (`X-Apple-Store-Front`, `Accept-Language`), matched case-insensitively.
 - `throttle` (number): max requests per second for the HTTP requests this call makes, retries included. Requests are spaced evenly (`1000 / throttle` ms apart, so `0.5` means one every 2 s); calls passing the same value share one budget.
 - `subtitle` (boolean): on `app`, `search`, `developer`, `similar` and `list({ fullDetail: true })`. See below.
+- `largestScreenshots` (boolean): on the same methods. See [Outdated screenshots](#outdated-screenshots).
 
 ### Cancelling a call
 
@@ -175,6 +177,25 @@ What to know:
 - **Platform:** the iOS subtitle, or the Mac one for Mac-only apps.
 - Not available on `list()` without `fullDetail` (RSS entries aren't looked up), nor on `AppLite`.
 
+### Outdated screenshots
+
+If `screenshots` doesn't match what you see on the App Store, pass `largestScreenshots: true`:
+
+```ts
+const foot = await app({ id: 6443474057, largestScreenshots: true });
+foot.screenshots; // the current 6.9-inch set instead of the old 5.5-inch one
+```
+
+An app can have a separate set of screenshots per iPhone size. Apple's lookup API returns the 5.5-inch set whenever there is one, and developers often stop updating it. On December 31, 2026, that was the case for all 26 apps with a 5.5-inch set among 100 top-chart apps. The option reads every set from Apple's catalog API and keeps the largest for each device.
+
+What to know:
+- **Fields:** `screenshots`, `ipadScreenshots` and `appletvScreenshots`. A device with no set in the catalog keeps the lookup screenshots; so do Mac-only apps.
+- **Full-size URLs:** e.g. `…/1320x2868bb.jpg`, where lookup gives `…/392x696bb.png`. Change the size in the URL to get a smaller image.
+- **Largest, not newest:** Apple doesn't say when each set was uploaded. The largest is the likeliest to be current, because App Store Connect only requires the biggest iPhone size.
+- **Cost:** one extra request per 99 apps, shared with `subtitle` when both are set.
+- **Errors:** if that request fails, the call throws. Unlike a missing subtitle, you couldn't tell that the screenshots were outdated.
+- **If it's your app:** you can also delete the old 5.5-inch set in App Store Connect.
+
 ---
 
 ## Methods
@@ -184,7 +205,7 @@ Fetch app details by App Store numeric `id` or bundle identifier `appId`.
 
 Signature
 ```ts
-app({ id?, appId?, country?, lang?, ratings?, subtitle?, inAppPurchases?, requestOptions?, throttle? }): Promise<App>
+app({ id?, appId?, country?, lang?, ratings?, subtitle?, largestScreenshots?, inAppPurchases?, requestOptions?, throttle? }): Promise<App>
 ```
 
 Parameters
@@ -195,6 +216,7 @@ Parameters
 - `ratings` (boolean): When true, merges `ratings()` totals and `histogram` into result.
 - `inAppPurchases` (boolean): When true, adds `inAppPurchases` (same data as the [`inAppPurchases()`](#inapppurchases) method). One extra request; unlike `subtitle`, the call throws if it fails, like `ratings`.
 - `subtitle` (boolean): Also fetch each app's App Store subtitle into `subtitle` (default `false`; one extra request per 99 apps). See [App subtitles](#app-subtitles).
+- `largestScreenshots` (boolean): Replace the screenshots with each device's largest set (default `false`; one extra request per 99 apps, shared with `subtitle`). See [Outdated screenshots](#outdated-screenshots).
 - `requestOptions` (object): HTTP overrides.
 - `throttle` (number): max requests per second (see Common Options).
 
@@ -238,7 +260,7 @@ Fetch ranked lists (top free, top paid, etc.).
 
 Signature
 ```ts
-list({ collection, category?, country?, lang?, num?, fullDetail?, subtitle?, requestOptions?, throttle? }): Promise<AppLite[] | App[]>
+list({ collection, category?, country?, lang?, num?, fullDetail?, subtitle?, largestScreenshots?, requestOptions?, throttle? }): Promise<AppLite[] | App[]>
 ```
 
 Parameters
@@ -249,6 +271,7 @@ Parameters
 - `num` (number): Number of apps (default 50, max 200). Apple's RSS feed stops at 100. Above 100, iPhone top free and top paid charts also get ranks 101–200 from the App Store website; everything else stays at 100. See [Ranks past 100](#ranks-past-100) below.
 - `fullDetail` (boolean): When true, resolves summary entries via lookup to return full `App` objects.
 - `subtitle` (boolean): Also fetch each app's App Store subtitle into `subtitle` (only with `fullDetail: true`; default `false`; one extra request per 99 apps). See [App subtitles](#app-subtitles).
+- `largestScreenshots` (boolean): Replace the screenshots with each device's largest set (only with `fullDetail: true`; default `false`; one extra request per 99 apps, shared with `subtitle`). See [Outdated screenshots](#outdated-screenshots).
 - `requestOptions` (object): HTTP overrides.
 - `throttle` (number): max requests per second (see Common Options).
 
@@ -287,7 +310,7 @@ Search for apps by term.
 
 Signature
 ```ts
-search({ term, num?, page?, country?, lang?, idsOnly?, subtitle?, requestOptions?, throttle? }): Promise<App[] | string[]>
+search({ term, num?, page?, country?, lang?, idsOnly?, subtitle?, largestScreenshots?, requestOptions?, throttle? }): Promise<App[] | string[]>
 ```
 
 Parameters
@@ -298,6 +321,7 @@ Parameters
 - `lang` (string): Accept-Language header (default `en-us`).
 - `idsOnly` (boolean): When true, returns only the app ids (`string[]`).
 - `subtitle` (boolean): Also fetch each app's App Store subtitle into `subtitle` (default `false`; one extra request per 99 apps). See [App subtitles](#app-subtitles).
+- `largestScreenshots` (boolean): Replace the screenshots with each device's largest set (default `false`; one extra request per 99 apps, shared with `subtitle`). See [Outdated screenshots](#outdated-screenshots).
 - `requestOptions` (object): HTTP overrides.
 - `throttle` (number): max requests per second (see Common Options).
 
@@ -312,7 +336,7 @@ List all apps by a developer id.
 
 Signature
 ```ts
-developer({ devId, country?, lang?, subtitle?, requestOptions?, throttle? }): Promise<App[]>
+developer({ devId, country?, lang?, subtitle?, largestScreenshots?, requestOptions?, throttle? }): Promise<App[]>
 ```
 
 Parameters
@@ -320,6 +344,7 @@ Parameters
 - `country` (string): Default `us`.
 - `lang` (string): Optional, forwarded to Apple lookup.
 - `subtitle` (boolean): Also fetch each app's App Store subtitle into `subtitle` (default `false`; one extra request per 99 apps). See [App subtitles](#app-subtitles).
+- `largestScreenshots` (boolean): Replace the screenshots with each device's largest set (default `false`; one extra request per 99 apps, shared with `subtitle`). See [Outdated screenshots](#outdated-screenshots).
 - `requestOptions` (object): HTTP overrides.
 - `throttle` (number): max requests per second (see Common Options).
 
@@ -354,7 +379,7 @@ Fetch apps similar to a given app ("Customers Also Bought").
 
 Signature
 ```ts
-similar({ id?, appId?, country?, lang?, subtitle?, requestOptions?, throttle? }): Promise<App[]>
+similar({ id?, appId?, country?, lang?, subtitle?, largestScreenshots?, requestOptions?, throttle? }): Promise<App[]>
 ```
 
 Parameters
@@ -363,6 +388,7 @@ Parameters
 - `country` (string): Default `us`.
 - `lang` (string): Optional, forwarded to lookup.
 - `subtitle` (boolean): Also fetch each app's App Store subtitle into `subtitle` (default `false`; one extra request per 99 apps). See [App subtitles](#app-subtitles).
+- `largestScreenshots` (boolean): Replace the screenshots with each device's largest set (default `false`; one extra request per 99 apps, shared with `subtitle`). See [Outdated screenshots](#outdated-screenshots).
 - `requestOptions` (object): HTTP overrides.
 - `throttle` (number): max requests per second (see Common Options).
 
@@ -538,7 +564,7 @@ interface App extends AppLite {
   reviews?: number;                  // total ratings count
   currentVersionScore?: number;      // rating for current version
   currentVersionReviews?: number;    // ratings count for current version
-  screenshots?: string[];            // iPhone screenshots
+  screenshots?: string[];            // iPhone screenshots; may be outdated (see Outdated screenshots)
   ipadScreenshots?: string[];        // iPad screenshots
   appletvScreenshots?: string[];     // Apple TV screenshots
   supportedDevices?: string[];       // device identifiers

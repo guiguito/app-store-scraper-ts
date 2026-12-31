@@ -1,15 +1,14 @@
 import { NotFoundError, ValidationError } from '../errors';
 import type { RequestOptions } from '../http/client';
 import { lookup } from '../common';
+import type { CatalogOptions } from '../common';
 import type { App } from '../types';
 import { withCountryRequestOptions } from '../utils/request-options';
 
-export interface DeveloperOptions {
+export interface DeveloperOptions extends CatalogOptions {
   devId: string | number;
   country?: string;
   lang?: string;
-  /** Also fetch each app's App Store subtitle into `subtitle`: one extra request per 99 apps, skipped if it fails. Default false. */
-  subtitle?: boolean;
   requestOptions?: RequestOptions;
   throttle?: number;
 }
@@ -23,7 +22,7 @@ export async function developer(opts: DeveloperOptions): Promise<App[]> {
     opts.country,
     opts.lang,
     requestOptions,
-    opts.subtitle,
+    opts,
   );
   if (res.length === 0) throw new NotFoundError('Developer not found (404)');
   return res;

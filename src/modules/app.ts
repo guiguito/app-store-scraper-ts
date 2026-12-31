@@ -1,13 +1,14 @@
 import { NotFoundError, ValidationError } from '../errors';
 import type { RequestOptions } from '../http/client';
 import { lookup } from '../common';
+import type { CatalogOptions } from '../common';
 import type { App } from '../types';
 import { getScreenshotsWithFallback } from '../utils/screenshotFallback';
 import { withCountryRequestOptions } from '../utils/request-options';
 import { ratings as ratingsMethod } from './ratings';
 import { inAppPurchases as inAppPurchasesMethod } from './in-app-purchases';
 
-export interface AppOptions {
+export interface AppOptions extends CatalogOptions {
   id?: string | number;
   appId?: string;
   country?: string;
@@ -15,8 +16,6 @@ export interface AppOptions {
   requestOptions?: RequestOptions;
   throttle?: number;
   ratings?: boolean;
-  /** Also fetch each app's App Store subtitle into `subtitle`: one extra request per 99 apps, skipped if it fails. Default false. */
-  subtitle?: boolean;
   /** Also fetch the app's top in-app purchases into `inAppPurchases`: one extra request; throws if it fails. Default false. */
   inAppPurchases?: boolean;
 }
@@ -31,7 +30,7 @@ export async function app(opts: AppOptions): Promise<App> {
     { ...opts.requestOptions, throttle: opts.throttle },
     opts.country,
   );
-  const results = await lookup([idValue], idField, opts.country, opts.lang, requestOptions, opts.subtitle);
+  const results = await lookup([idValue], idField, opts.country, opts.lang, requestOptions, opts);
   if (results.length === 0) {
     throw new NotFoundError('App not found (404)');
   }

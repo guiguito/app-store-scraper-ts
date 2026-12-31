@@ -74,7 +74,7 @@ export async function lookup(
   country = 'us',
   lang?: string,
   requestOptions?: RequestOptions,
-  subtitle = false,
+  catalog: CatalogOptions = {},
 ): Promise<App[]> {
   const langParam = lang ? `&lang=${encodeURIComponent(lang)}` : '';
   const joinedIds = ids.join(',');
@@ -89,7 +89,7 @@ export async function lookup(
     (app: AppleJson) => typeof app.wrapperType === 'undefined' || app.wrapperType === 'software',
   );
   const apps: App[] = softwareOnly.map(cleanApp);
-  if (subtitle) await addSubtitles(apps, country, requestOptions);
+  if (catalog.subtitle || catalog.largestScreenshots) await addCatalogFields(apps, country, catalog, requestOptions);
   return apps;
 }
 
@@ -137,18 +137,61 @@ export async function catalogAppAttributes(
 // Apple rejects 100 ids with "Too Many Ids" although its error message says the limit is 100.
 const CATALOG_MAX_IDS = 99;
 
+/** Opt-in `App` data that Apple's lookup API lacks or has outdated, read from its catalog API. */
+export interface CatalogOptions {
+  /**
+   * Also fetch each app's App Store subtitle into `subtitle`: one extra request per 99 apps, skipped if it fails.
+   * On `list()`, only with `fullDetail: true`. Default false.
+   */
+  subtitle?: boolean;
+  /**
+   * Replace the screenshots with each device's largest set. Lookup returns the 5.5-inch iPhone set when an app has
+   * one, which developers often stop updating. One extra request per 99 apps, shared with `subtitle`; throws if it
+   * fails. On `list()`, only with `fullDetail: true`. Default false.
+   */
+  largestScreenshots?: boolean;
+}
+
+type Shot = { url: string; width: number; height: number };
+
+// Catalog screenshot types are keyed by device model (iphone_6_5, ipadPro_2018, appleTV, ...).
+const SCREENSHOT_PREFIX = { screenshots: 'iphone', ipadScreenshots: 'ipad', appletvScreenshots: 'appletv' } as const;
+
+/** Each device's highest-resolution screenshots (e.g. iphone_d74 over iphone_6_5); devices without any are left out. */
+export function largestScreenshots(platformAttributes: AppleJson): Partial<Record<keyof typeof SCREENSHOT_PREFIX, string[]>> {
+  const types = Object.values<AppleJson>(platformAttributes ?? {}).flatMap(
+    (p) => Object.entries<Shot[]>(p?.screenshotsByType ?? {}),
+  );
+  const area = ([, shots]: [string, Shot[]]) => shots[0].width * shots[0].height;
+  const result: ReturnType<typeof largestScreenshots> = {};
+  for (const [field, prefix] of Object.entries(SCREENSHOT_PREFIX) as Array<[keyof typeof SCREENSHOT_PREFIX, string]>) {
+    const [best] = types
+      .filter(([type, shots]) => type.toLowerCase().startsWith(prefix) && shots?.length)
+      .sort((a, b) => area(b) - area(a));
+    if (best) result[field] = best[1].map((s) => s.url.replace('{w}x{h}{c}.{f}', `${s.width}x${s.height}bb.jpg`));
+  }
+  return result;
+}
+
 /**
- * Sets `subtitle` on each app from Apple's catalog API: the lookup API has no subtitle field.
- * One request per 99 apps. Best effort: if a request fails, those apps keep no `subtitle`
- * instead of failing the whole call. The text is in the storefront's language (`country`).
+ * Fills in the requested catalog fields on each app, one request per 99 apps. The subtitle is in the
+ * storefront's language (`country`).
  */
-async function addSubtitles(apps: App[], country: string, requestOptions?: RequestOptions): Promise<void> {
+async function addCatalogFields(
+  apps: App[],
+  country: string,
+  fields: CatalogOptions,
+  requestOptions?: RequestOptions,
+): Promise<void> {
   const store = country.toLowerCase();
+  // additionalPlatforms makes Apple include platformAttributes; `platform=iphone` alone would drop Mac-only apps.
+  const query = fields.largestScreenshots
+    ? 'additionalPlatforms=appletv,ipad,iphone,mac&extend=screenshotsByType'
+    : 'additionalPlatforms=iphone,mac';
   for (let i = 0; i < apps.length; i += CATALOG_MAX_IDS) {
     const chunk = apps.slice(i, i + CATALOG_MAX_IDS);
     const ids = chunk.map((a) => a.id).join(',');
-    // additionalPlatforms makes Apple include platformAttributes; `platform=iphone` alone would drop Mac-only apps.
-    const url = `${CATALOG_URL}/${store}/apps?ids=${ids}&platform=web&additionalPlatforms=iphone,mac`;
+    const url = `${CATALOG_URL}/${store}/apps?ids=${ids}&platform=web&${query}`;
     try {
       const body = await defaultClient.request(url, {}, withCountryRequestOptions(requestOptions, store));
       const byId = new Map<string, AppleJson>(
@@ -157,10 +200,12 @@ async function addSubtitles(apps: App[], country: string, requestOptions?: Reque
       for (const app of chunk) {
         const platforms = byId.get(String(app.id));
         const text = platforms?.ios?.subtitle ?? platforms?.osx?.subtitle;
-        if (text) app.subtitle = text;
+        if (fields.subtitle && text) app.subtitle = text;
+        if (fields.largestScreenshots) Object.assign(app, largestScreenshots(platforms));
       }
-    } catch {
-      // ponytail: silent best effort, like the screenshot fallback; surface errors if callers ask for it
+    } catch (err) {
+      // A missing subtitle is visible to the caller; lookup's outdated screenshots wouldn't be.
+      if (fields.largestScreenshots) throw err;
     }
   }
 }

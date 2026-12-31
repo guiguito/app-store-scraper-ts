@@ -1,5 +1,6 @@
 ## Unreleased
 
+- feat: opt-in `largestScreenshots: true` on `app`, `search`, `developer`, `similar` and `list({ fullDetail: true })` returns each device's largest screenshots from the catalog API. Lookup returns the 5.5-inch iPhone set when an app has one, which is often outdated. One extra request per 99 apps, shared with `subtitle`; the call throws if it fails. See "Outdated screenshots" in the README.
 - fix(reviews): `reviews()` no longer returns `[]` for apps that have reviews. Apple's RSS feed often comes back empty, so an empty page is now read again from the endpoint behind iTunes' own review list: same reviews, order and votes, but no `version`, so `Review.version` is now optional.
 - fix(list): `developerId` no longer includes the feed's query string (`?uo=2`), only the numeric id.
 - feat(list): `num` above 100 now returns ranks 101–200 for iPhone top free (any category or none) and top paid (with a category). Apple's RSS feed stops at 100, so `list()` also reads the App Store website's chart page. Ranks 1–100 stay RSS's. The page's ranks are used only if the page agrees with RSS, and any page failure returns the 100 RSS apps without throwing. Other collections are unchanged. See "Ranks past 100" in the README.

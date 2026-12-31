@@ -31,6 +31,13 @@ describe('Integration (live Apple endpoints)', function () {
     expect(finalCut.subtitle).to.be.a('string').and.not.empty;
   });
 
+  it('largestScreenshots (catalog API)', async () => {
+    const { screenshots } = await store.app({ id: CANDY_CRUSH, largestScreenshots: true });
+    expect(screenshots).to.not.be.empty;
+    const [, width, height] = screenshots[0].match(/\/(\d+)x(\d+)bb\.jpg$/).map(Number);
+    expect(Math.max(width, height)).to.be.greaterThan(2208); // larger than the 5.5-inch set lookup prefers
+  });
+
   it('app by bundle id', async () => {
     const app = await store.app({ appId: 'com.midasplayer.apps.candycrushsaga' });
     expect(String(app.id)).to.equal(CANDY_CRUSH);
@@ -50,8 +57,13 @@ describe('Integration (live Apple endpoints)', function () {
 
   it('list past 100 (apps.apple.com chart page)', async () => {
     // list() keeps the page's ranks only if they agree with RSS's top 100, so more than 100 apps here
-    // means the page still parses and still matches RSS. 100 means it fell back: check the page.
-    const apps = await store.list({ category: store.constants.category.FINANCE, num: 200 });
+    // means the page still parses and still matches RSS. 100 means it fell back. That's normal for a few
+    // minutes after Apple refreshes one country's charts, so only all three falling back is a failure.
+    let apps = [];
+    for (const country of ['us', 'fr', 'jp']) {
+      apps = await store.list({ category: store.constants.category.FINANCE, num: 200, country });
+      if (apps.length > 100) break;
+    }
     const ids = apps.map((a) => a.id);
     expect(ids.length).to.be.greaterThan(150);
     expect(new Set(ids).size).to.equal(ids.length);
