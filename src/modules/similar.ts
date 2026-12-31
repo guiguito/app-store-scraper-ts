@@ -1,17 +1,16 @@
 import { NotFoundError, ValidationError } from '../errors';
 import { storeId, lookup } from '../common';
+import type { CatalogOptions } from '../common';
 import { defaultClient } from '../http/client';
 import type { RequestOptions } from '../http/client';
 import type { App } from '../types';
 import { withCountryRequestOptions } from '../utils/request-options';
 
-export interface SimilarOptions {
+export interface SimilarOptions extends CatalogOptions {
   id?: string | number;
   appId?: string;
   country?: string;
   lang?: string;
-  /** Also fetch each app's App Store subtitle into `subtitle`: one extra request per 99 apps, skipped if it fails. Default false. */
-  subtitle?: boolean;
   requestOptions?: RequestOptions;
   throttle?: number;
 }
@@ -42,5 +41,5 @@ export async function similar(opts: SimilarOptions): Promise<App[]> {
   const match = regExp.exec(txt);
   const ids = match ? JSON.parse(match[1]) : [];
   if (!ids || ids.length === 0) return [];
-  return lookup(ids, 'id', country, opts.lang, requestOptions, opts.subtitle);
+  return lookup(ids, 'id', country, opts.lang, requestOptions, opts);
 }
